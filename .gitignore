@@ -13,3 +13,6 @@ index_js_patch*.txt
 node_modules
 *.bak-*
 peek*.txt
+generated/
+
+browser-profile/

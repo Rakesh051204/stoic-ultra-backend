@@ -29,6 +29,10 @@ router.get('/', requireUser, async (req, res) => {
       providerUsername: connectedMap[provider]?.provider_username || null,
       connectedAt: connectedMap[provider]?.connected_at || null,
     }))
+    const gc = connectedMap.google
+    for (const gid of ['gmail', 'drive', 'calendar']) {
+      result.push({ provider: gid, connected: !!gc, providerUsername: gc ? gc.provider_username : null, connectedAt: gc ? gc.connected_at : null })
+    }
     res.json({ connectors: result })
   } catch (err) {
     console.error('List connectors error:', err)
@@ -215,6 +219,69 @@ router.get('/slack/callback', async (req, res) => {
     res.redirect(`${process.env.FRONTEND_URL}/plugins?error=slack`)
   }
 })
+// ---- Google (Gmail + Drive + Calendar, one login) ----
+
+router.get('/google/connect', (req, res) => {
+  const userId = req.query.userId
+  if (!userId) return res.status(400).send('Missing user id')
+  const params = new URLSearchParams({
+    client_id: process.env.GOOGLE_CLIENT_ID,
+    redirect_uri: process.env.GOOGLE_REDIRECT_URI,
+    response_type: 'code',
+    scope: [
+      'openid',
+      'email',
+      'https://www.googleapis.com/auth/gmail.readonly',
+      'https://www.googleapis.com/auth/gmail.compose',
+      'https://www.googleapis.com/auth/gmail.send',
+      'https://www.googleapis.com/auth/drive.readonly',
+      'https://www.googleapis.com/auth/calendar.events',
+    ].join(' '),
+    access_type: 'offline',
+    prompt: 'consent',
+    state: userId,
+  })
+  res.redirect('https://accounts.google.com/o/oauth2/v2/auth?' + params.toString())
+})
+
+router.get('/google/callback', async (req, res) => {
+  const { code, state: userId, error } = req.query
+  try {
+    if (error || !code) throw new Error(String(error || 'No code returned'))
+    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: process.env.GOOGLE_CLIENT_ID,
+        client_secret: process.env.GOOGLE_CLIENT_SECRET,
+        code,
+        redirect_uri: process.env.GOOGLE_REDIRECT_URI,
+        grant_type: 'authorization_code',
+      }).toString(),
+    })
+    const tokenData = await tokenRes.json()
+    if (!tokenData.access_token) throw new Error(tokenData.error_description || tokenData.error || 'No access token returned')
+
+    const infoRes = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
+      headers: { Authorization: 'Bearer ' + tokenData.access_token },
+    })
+    const info = await infoRes.json()
+
+    await saveConnector({
+      userId,
+      provider: 'google',
+      accessToken: tokenData.access_token,
+      refreshToken: tokenData.refresh_token || null,
+      scope: tokenData.scope,
+      providerUsername: info.email || null,
+    })
+    res.redirect(process.env.FRONTEND_URL + '/plugins?connected=google')
+  } catch (err) {
+    console.error('Google OAuth callback error:', err)
+    res.redirect(process.env.FRONTEND_URL + '/plugins?error=google')
+  }
+})
+
 // ---- shared ----
 
 router.post('/:provider/disconnect', requireUser, async (req, res) => {

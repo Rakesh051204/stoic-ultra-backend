@@ -13,6 +13,7 @@
 // Set SEARXNG_URL in your .env if it's not on the default localhost:8080.
 
 import axios from 'axios';
+import { isJunk, isAdultResult, isAdultQuery, onTopic } from '../lib/junkFilter.js';
 
 const SEARXNG_URL = process.env.SEARXNG_URL || 'http://localhost:8080';
 
@@ -45,9 +46,9 @@ export async function searxngSearch(query, maxResults = 8) {
   const lists = await Promise.all(
     Array.from({ length: pages }, (_, i) =>
       axios.get(`${SEARXNG_URL}/search`, {
-        params: { q: query, format: 'json', categories: 'general', pageno: i + 1 },
-        timeout: 2500,
-      }).then((r) => r.data?.results || []).catch(() => [])
+        params: { q: query, format: 'json', safesearch: 2, categories: 'general', pageno: i + 1 },
+        timeout: 15000,
+      }).then((r) => r.data?.results || []).catch((e) => { console.log('[searx] request failed: ' + (e && e.message)); return [] })
     )
   )
   const seen = new Set()
@@ -96,7 +97,7 @@ export function getFaviconUrl(pageUrl) {
 export async function checkSearxngHealth() {
   try {
     await axios.get(`${SEARXNG_URL}/search`, {
-      params: { q: 'test', format: 'json' },
+      params: { q: 'test', format: 'json', safesearch: 2 },
       timeout: 5000,
     });
     return true;
@@ -125,7 +126,8 @@ export async function search(query, opts = {}) {
   const cached = getCached(cacheKey);
   if (cached) return cached;
 
-  const rawResults = await searxngSearch(query, maxResults);
+  if (isAdultQuery(query)) return { query, results: [] };
+  const rawResults = onTopic((await searxngSearch(query, maxResults)).filter((r) => !isJunk(r.url) && !isAdultResult(r)), query);
 
   let results;
   if (extractFullText) {

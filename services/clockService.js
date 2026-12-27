@@ -55,11 +55,11 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s*'
 const toRx = (a) => (a instanceof RegExp ? a : new RegExp('\\b' + esc(a) + '\\b', 'i'))
 const ENTRIES = [...GROUPS, ...Object.keys(C).map((k) => [[k], [k]])].map(([al, keys]) => [al.map(toRx), keys])
 
-const TIME_RE = /\b(times?|clocks?|time\s*zones?|timezones?)\b/i
+const TIME_RE = /\b(?<!new york |financial |los angeles |washington |wall street |hindustan |economic |sunday )(?:times(?!\s+(of|now|magazine|group|higher)\b)|time(?!s)|clocks?|time\s*zones?|timezones?)\b/i /* times-guard */
 const NOT_TIME_RE = /\b(time\s+complexity|time\s+management|real[\s-]?time|part[\s-]?time|full[\s-]?time|first\s+time|last\s+time|next\s+time|one\s+time|long\s+time|spend\s+time|waste\s+time|new\s+york\s+times)\b/i
 
 export function wantsClocks(message = '') {
-  return TIME_RE.test(message) && !NOT_TIME_RE.test(message)
+  /* strict-time */ const _ASK = /\b(what('s| is)?\s+(the\s+)?(current\s+|local\s+)?time|time\s+(in|at|now|there|zone|difference)|current\s+time|local\s+time|clocks?|time\s*zones?|timezones?)\b/i; return _ASK.test(message) && !NOT_TIME_RE.test(message)
 }
 
 export function detectClocks(message = '') {

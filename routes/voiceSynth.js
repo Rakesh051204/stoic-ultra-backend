@@ -9,6 +9,7 @@
 //   3. Mount this router in your server entry file (see bottom of this file)
 
 import express from "express";
+import { synthEdge } from "./edgeVoices.js";
 
 const router = express.Router();
 
@@ -33,6 +34,7 @@ router.post("/api/voice/speak", async (req, res) => {
       return res.status(500).json({ error: "GROQ_API_KEY is not set on the server" });
     }
 
+    if (/^[a-z]{2}-[A-Z]{2}-\w+Neural$/.test(String(voice))) { const mp3 = await synthEdge(text, voice); res.setHeader("Content-Type", "audio/mpeg"); res.setHeader("Content-Length", mp3.length); return res.send(mp3); }
     const safeVoice = ALLOWED_VOICES.has(voice) ? voice : DEFAULT_VOICE;
     const safeSpeed = Math.min(Math.max(Number(speed) || 1.0, 0.5), 2.0);
 
@@ -46,7 +48,7 @@ router.post("/api/voice/speak", async (req, res) => {
         model: GROQ_MODEL,
         input: text,
         voice: safeVoice,
-        response_format: "mp3",
+        response_format: "wav",
         speed: safeSpeed,
       }),
     });
@@ -58,7 +60,7 @@ router.post("/api/voice/speak", async (req, res) => {
     }
 
     const buffer = Buffer.from(await groqRes.arrayBuffer());
-    res.setHeader("Content-Type", "audio/mpeg");
+    res.setHeader("Content-Type", "audio/wav");
     res.setHeader("Content-Length", buffer.length);
     res.send(buffer);
   } catch (err) {

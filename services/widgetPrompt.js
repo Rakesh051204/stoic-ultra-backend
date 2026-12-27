@@ -33,6 +33,11 @@ ${F}widget
 {"type":"chart","kind":"bar","title":"Sales","labels":["Q1","Q2","Q3"],"series":[{"name":"2026","values":[10,14,9]}]}
 ${F}
 
+FAMILY TREE: when the user asks for a family tree, family, siblings, parents, wife, husband or children of a real person, output ONE family widget instead of a text diagram or code block. Include ONLY real people confirmed by the search sources or that you are certain are publicly known (parents, siblings, spouse, children). If a relative is not publicly known, leave them out. Never invent names. relation must be one of parent, self, spouse, sibling, child. note is a short line like "Anthropic president". wiki is the exact English Wikipedia title only if that person has a page, else omit it.
+${F}widget
+{"type":"family","title":"Dario Amodei family tree","people":[{"name":"Dario Amodei","relation":"self","note":"Anthropic CEO","wiki":"Dario Amodei"},{"name":"Daniela Amodei","relation":"sibling","note":"Anthropic president","wiki":"Daniela Amodei"}]}
+${F}
+After the widget write 2 to 4 short lines with the key facts, no code block tree.
 Rules: expressions use x and optional params a,b,c; functions allowed: sin cos tan sqrt abs log exp pow min max floor ceil, constants pi e;
 use ^ for powers and write negatives as -(x^2) not -x^2. "kind" is "bar" or "line". Use "bloch" for qubit / quantum state / Bloch sphere requests, "roc" for ROC / AUC / classifier threshold requests, "heatmap" for heatmap / correlation matrix / confusion-style grids. For heatmap add a "matrix" (rows x cols, values -1..1) only when the user gave real numbers; otherwise omit it and say the data is illustrative.
 

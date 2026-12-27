@@ -1,3 +1,4 @@
+import { isJunk } from '../lib/junkFilter.js'
 import axios from 'axios'
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36'
@@ -18,7 +19,7 @@ function unwrapBing(href) {
 }
 
 async function bing(q, first = 1) {
-  const { data } = await axios.get('https://www.bing.com/search', { params: { q, first, setlang: 'en' }, headers: { 'User-Agent': UA, 'Accept-Language': 'en-US,en;q=0.9' }, timeout: 9000, responseType: 'text' })
+  const { data } = await axios.get('https://www.bing.com/search', { params: { q, first, setlang: 'en', adlt: 'strict' }, headers: { 'User-Agent': UA, 'Accept-Language': 'en-US,en;q=0.9', Cookie: 'SRCHHPGUSR=ADLT=STRICT; safesearch=strict' }, timeout: 9000, responseType: 'text' })
   const out = []
   for (const b of String(data).split(/<li class="b_algo/).slice(1)) {
     const m = b.match(/<h2[^>]*>\s*<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/)
@@ -32,7 +33,7 @@ async function bing(q, first = 1) {
 }
 
 async function brave(q) {
-  const { data } = await axios.get('https://search.brave.com/search', { params: { q, source: 'web' }, headers: { 'User-Agent': UA, 'Accept-Language': 'en-US,en;q=0.9' }, timeout: 9000, responseType: 'text' })
+  const { data } = await axios.get('https://search.brave.com/search', { params: { q, source: 'web', safesearch: 'strict' }, headers: { 'User-Agent': UA, 'Accept-Language': 'en-US,en;q=0.9', Cookie: 'SRCHHPGUSR=ADLT=STRICT; safesearch=strict' }, timeout: 9000, responseType: 'text' })
   const out = []
   for (const b of String(data).split(/<div class="snippet[^"]*"/).slice(1)) {
     const m = b.match(/<a[^>]+href="(https?:\/\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/)
@@ -53,7 +54,7 @@ export async function fallbackSearch(query, max = 20) {
   const seen = new Set()
   const out = []
   for (const x of lists.flat()) {
-    if (!x.url || !x.title || seen.has(x.url)) continue
+    if (!x.url || !x.title || seen.has(x.url) || isJunk(x.url)) continue
     seen.add(x.url)
     out.push(x)
   }

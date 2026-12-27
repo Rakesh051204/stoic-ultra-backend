@@ -258,28 +258,59 @@ async function transcribeAudio(audioPath) {
 }
 
 async function processVideo(filePath, id) {
+  const steps = [];
+  const run = async (title, command, fn) => {
+    const t0 = Date.now();
+    let detail = '';
+    let images = [];
+    try {
+      const r = await fn();
+      detail = (r && r.detail) || '';
+      images = (r && r.images) || [];
+    } catch (err) {
+      detail = 'Failed: ' + err.message;
+    }
+    steps.push({ id: 's' + steps.length, title, command, detail, images, status: 'done', ms: Date.now() - t0 });
+  };
+
   const audioPath = path.join(UPLOAD_ROOT, `${id}_audio.mp3`);
   let transcript = '';
   let keyframePaths = [];
+  let duration = 0;
 
-  try {
+  await run('Reading video info', 'ffprobe -i video.mp4', async () => {
+    duration = await ffprobeDuration(filePath);
+    return { detail: 'Duration ' + Number(duration).toFixed(1) + 's' };
+  });
+
+  await run('Extracting audio', 'ffmpeg -i video.mp4 -vn -acodec libmp3lame audio.mp3', async () => {
     await extractAudio(filePath, audioPath);
-    transcript = await transcribeAudio(audioPath);
-  } catch (err) {
-    console.error('Video audio/transcription step failed:', err.message);
-  } finally {
-    if (fs.existsSync(audioPath)) fs.unlinkSync(audioPath);
-  }
+    return { detail: 'Audio track extracted' };
+  });
 
-  try {
-    keyframePaths = await extractKeyframes(filePath, KEYFRAME_ROOT, id);
-  } catch (err) {
-    console.error('Keyframe extraction failed:', err.message);
-  }
+  await run('Transcribing speech', 'whisper-large-v3 audio.mp3', async () => {
+    transcript = (await transcribeAudio(audioPath)) || '';
+    const n = transcript.trim().length;
+    return { detail: n ? n + ' characters of speech found' : 'No speech found in this video' };
+  });
+  try { if (fs.existsSync(audioPath)) fs.unlinkSync(audioPath); } catch (e) {}
+
+  const every = duration && duration < 40 ? 2 : 8;
+  await run('Capturing frames', 'ffmpeg -i video.mp4 -vf fps=1/' + every + ' frames_%03d.png', async () => {
+    keyframePaths = (await extractKeyframes(filePath, KEYFRAME_ROOT, id, every)).slice(0, 8);
+    const images = [];
+    keyframePaths.forEach((p, i) => {
+      const fid = id + '-f' + String(i + 1).padStart(2, '0');
+      try { fs.copyFileSync(p, path.join(KEEP_ROOT, fid + '.png')); } catch (e) {}
+      images.push({ url: '/api/files/' + fid, label: 'Frame ' + (i + 1) });
+    });
+    return { detail: keyframePaths.length + ' frames captured', images };
+  });
 
   return {
     extractedText: transcript ? `Video transcript:\n${transcript.slice(0, 20000)}` : '',
-    keyframes: keyframePaths.map((p) => path.basename(p)),
+    keyframes: keyframePaths.map((p) => path.basename(p)), keyframePaths,
+    steps,
   };
 }
 
@@ -300,6 +331,7 @@ router.post('/upload', upload.single('file'), async (req, res) => {
     if (!file) return res.status(400).json({ success: false, error: 'No file received' });
     if (!sessionId) return res.status(400).json({ success: false, error: 'Missing sessionId' });
 
+    const _t0 = Date.now();
     const category = categorize(file);
     const id = path.parse(file.filename).name; // multer already gave this file a uuid name
     const filePath = file.path;
@@ -335,6 +367,12 @@ router.post('/upload', upload.single('file'), async (req, res) => {
       extra = { extractedText: '', processingError: procErr.message };
     }
 
+    if (!extra.steps) {
+      const _title = { pdf: 'Reading PDF text', docx: 'Reading Word document', text: 'Reading text file', zip: 'Listing archive contents', audio: 'Transcribing audio', image: 'Loading image' };
+      const _cmd = { pdf: 'pdf-parse ' + file.originalname, docx: 'mammoth.extractRawText(' + file.originalname + ')', text: 'fs.readFileSync(' + file.originalname + ')', zip: 'adm-zip getEntries ' + file.originalname, audio: 'whisper-large-v3 ' + file.originalname, image: 'read image for vision' };
+      const _n = String(extra.extractedText || '').length;
+      extra.steps = [{ id: 's0', title: _title[category] || 'Reading file', command: _cmd[category] || '', detail: extra.processingError ? 'Failed: ' + extra.processingError : (_n ? _n + ' characters read' : (category === 'image' ? 'Ready for the vision model' : 'No text found')), images: category === 'image' ? [{ url: '/api/files/' + id, label: file.originalname }] : [], status: 'done', ms: Date.now() - _t0 }];
+    }
     const record = {
       id,
       name: file.originalname,
@@ -356,7 +394,7 @@ router.post('/upload', upload.single('file'), async (req, res) => {
       type: record.type,
       size: record.size,
       hasText: Boolean(record.extractedText),
-      keyframeCount: record.keyframes?.length || 0,
+      keyframeCount: record.keyframes?.length || 0, steps: record.steps || [],
     });
   } catch (err) {
     console.error('Upload route failed:', err);

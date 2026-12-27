@@ -34,7 +34,7 @@ function cleanVideoQuery(q = '') {
 async function searxVideos(query, limit = 4) {
   try {
     const { data } = await axios.get(SEARXNG_URL + '/search', {
-      params: { q: cleanVideoQuery(query), format: 'json', categories: 'videos' },
+      params: { q: cleanVideoQuery(query), format: 'json', safesearch: 2, categories: 'videos' },
       timeout: 2500,
     })
     const seen = new Set()

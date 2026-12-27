@@ -1,4 +1,5 @@
-import express from 'express'
+﻿import express from 'express'
+import archiver from 'archiver'
 import { buildJobsReport, getReport } from '../services/jobsReport.js'
 import { toXlsx, toDocx, toPdf } from '../services/reportFiles.js'
 
@@ -22,6 +23,17 @@ router.get('/file/:name', async (req, res) => {
   try {
     const [id, ext] = req.params.name.split('.')
     const r = getReport(id)
+    if (ext === 'zip' && r) {
+      const parts = await Promise.all(['docx', 'pdf', 'xlsx'].map(async (k) => [k, await MAKERS[k][0](r)]))
+      res.setHeader('Content-Type', 'application/zip')
+      res.setHeader('Content-Disposition', 'attachment; filename="job-openings-' + id + '.zip"')
+      const zip = archiver('zip', { zlib: { level: 9 } })
+      zip.on('error', (err) => res.destroy(err))
+      zip.pipe(res)
+      for (const [k, buf] of parts) zip.append(Buffer.from(buf), { name: 'job-openings-' + id + '.' + k })
+      await zip.finalize()
+      return
+    }
     const m = MAKERS[ext]
     if (!r || !m) return res.status(404).send('Report expired or format unknown. Ask for the jobs again.')
     const buf = await m[0](r)
