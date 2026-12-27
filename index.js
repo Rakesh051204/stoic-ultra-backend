@@ -740,6 +740,24 @@ async function fixQuestion(q) {
   return q
 }
 /* STOCK-ROUTE */
+/* SAFE-FIRST */
+app.use(async (req, res, next) => {
+  const m = String((req.body && req.body.message) || '')
+  if (req.method !== 'POST' || !m) return next()
+  const piracy = /net\s?mirror|tamil\s?rockers|tamil\s?mv|tamil\s?blasters|movie\s?rulz|isaimini|filmyzilla|123\s?movies/i.test(m) && /\b(link|url|site|website|open|download|apk|watch|install)\b/i.test(m)
+  let adult = false
+  try { adult = isAdultQuery(m) } catch (_e) {}
+  if (!piracy && !adult) return next()
+  const a = adult ? ADULT_REPLY : "I can't share links for that, but here are free and legal ways to watch.\n\n## Legal options on PC\n\n- **Free with ads:** [MX Player](https://www.mxplayer.in) has shows and movies\n- **Some free content:** [JioHotstar](https://www.hotstar.com/in)\n- **Free films:** [YouTube Movies](https://www.youtube.com/movies)\n\n## How to open\n\n1. Open **Chrome** or **Edge**.\n2. Click a link above.\n3. Pick a title marked free.\n\n> \u26A0\uFE0F **Safety & Legal Notice**\n>\n> Unofficial apps that stream paid content without permission can break copyright law. Their clone sites may carry malware, so never install unknown APK files or enter your login details."
+  console.log('[safe-first] blocked:', adult ? 'adult' : 'piracy')
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' })
+  const w = (o) => res.write('data: ' + JSON.stringify(o) + '\n\n')
+  w({ event: 'token', text: a })
+  w({ event: 'followups', followUps: [] })
+  w({ event: 'done' })
+  res.end()
+  try { const s = req.body.sessionId || 'default'; appendHistory(s, 'user', m); appendHistory(s, 'assistant', a); await saveChatTurn(s, m, a, [], []) } catch (e) { console.error('[safe-first] save failed:', e.message) }
+})
 app.post('/api/chat/stream', stockAnswer)
 
 app.post('/api/chat/stream', async (req, res, next) => {
